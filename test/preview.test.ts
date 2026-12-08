@@ -131,15 +131,17 @@ describe('previewTransaction', () => {
     ]);
   });
 
-  it('reports decode failures and orphans at their index', async () => {
+  it('reports orphans at their index and ignores a payload with a malformed event', async () => {
     const { store } = await storeOf([]);
-    const payload = buildPayload([ev.create(0, ctl, null), [99], ev.approve(ref(T(0x77), 0))], [CTL]);
+    const payload = buildPayload([ev.create(0, ctl, null), ev.approve(ref(T(0x77), 0))], [CTL]);
     const events = eventsOf(await previewTransaction(depsOf(store), chainTx({ hash: T(1), h: 1, rs: [A], payload })));
-    expect(events.map((e) => e.index)).toEqual([0, 1, 2]);
-    expect(events[0]).toEqual({ index: 0, tag: 'create', valid: true, reason: null });
-    expect(events[1]).toMatchObject({ index: 1, tag: null, valid: false });
-    expect(typeof events[1]?.reason).toBe('string');
-    expect(events[2]).toEqual({ index: 2, tag: 'approve', valid: false, reason: 'unknown join' });
+    expect(events).toEqual([
+      { index: 0, tag: 'create', valid: true, reason: null },
+      { index: 1, tag: 'approve', valid: false, reason: 'unknown join' },
+    ]);
+    const malformed = buildPayload([ev.create(0, ctl, null), [99]], [CTL]);
+    expect(await previewTransaction(depsOf(store), chainTx({ hash: T(1), h: 1, rs: [A], payload: malformed })))
+      .toEqual({ ignored: 'payload rejected' });
   });
 
   it('reports phase-2 invalid and repeated labels as ignored', async () => {

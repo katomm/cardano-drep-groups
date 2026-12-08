@@ -60,7 +60,7 @@ export interface GroupState {
   // Keys that resigned from the control or the admission role, lowercase hex, ascending.
   resignedControl: Hex[]; resignedAdmission: Hex[];
 }
-export type InstanceReason = 'left' | 'removed' | 'retired' | 'dissolved';
+export type InstanceReason = 'left' | 'removed' | 'rejected' | 'retired' | 'dissolved';
 export interface Instance {
   joinId: EventRef; group: EventRef; member: Credential;
   state: 'pending' | 'active' | 'closed'; reason: InstanceReason | null;

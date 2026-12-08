@@ -2,6 +2,14 @@
 
 All notable changes to this package. Versions follow [semantic versioning](https://semver.org). While the CIP is a draft, minor versions may contain breaking changes.
 
+## 0.7.0 (2026-12-08)
+
+- **Shape errors reject the whole payload** (breaking on chain): an event that does not match its grammar, a script entry that does not parse or exceeds the node or depth limit, more than 8 script entries, an empty key 2 and an empty text or byte chunk now make `decodePayload` return `null`. Before, only the event was invalid or only the entry was skipped. Events that are invalid against the state are still judged one by one. `DecodedEvent` keeps its form, but every decoded event is `ok`.
+- **Anchor URL limit** (breaking on chain): a profile URL has at most 128 bytes after its chunks are joined, the limit of a ledger anchor URL. New export `MAX_URL_BYTES`. A longer URL rejects the payload.
+- **`rejected` close reason** (breaking for stores): a `remove` of a pending instance closes it with reason `rejected`, a `remove` of an active instance still with `removed`. `InstanceReason` and the `instanceClosed` effect gained `rejected`.
+- **Test vectors**: 52 scenarios. The decoding cases now expect ignored payloads, and two new cases cover the `rejected` reason and the URL limit at 128 and 129 bytes.
+- **Upgrading**: no published group or membership on mainnet or preprod changes its state. Re-judge stored transactions after the upgrade, and accept `rejected` wherever close reasons are stored.
+
 ## 0.6.0 (2026-11-20)
 
 - **Open create without an admission field** (breaking on chain): an open group's `create` is `[0, 0, control, ? profile]`, the empty array in the admission position is gone. A permissioned `create` stays `[0, 1, control, admission, ? profile]`. The decoder reads the mode first and finds the profile from it. An open `create` in the old form decodes as `create: bad profile anchor`, and the decoder reason `create: open group must not have an admission policy` is gone.

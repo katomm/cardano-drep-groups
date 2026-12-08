@@ -487,7 +487,8 @@ describe('named engine cases', () => {
     for (let i = 0; i <= 6; i++) expect(reasonOf(r.final, 0x10, i), `event ${i}`).toBeNull();
     for (let i = 0; i <= 1; i++) expect(reasonOf(r.final, 0x11, i), `event ${i}`).toBeNull();
     expect(instance(r.final, 0x10, 2)).toMatchObject({ reason: 'left', approvedAt: evAt(0x10, 10, 3), closedAt: evAt(0x10, 10, 4) });
-    expect(instance(r.final, 0x10, 5)).toMatchObject({ reason: 'removed', closedAt: evAt(0x10, 10, 6) });
+    // A remove of a request that was never approved closes it as rejected.
+    expect(instance(r.final, 0x10, 5)).toMatchObject({ reason: 'rejected', closedAt: evAt(0x10, 10, 6) });
     const groups = new Map(r.final.groups.map((g) => [g.id.txHash, g]));
     expect(groups.get(T(0x10))).toMatchObject({ seq: 1n, status: 'active' });
     expect(groups.get(T(0x11))).toMatchObject({ status: 'dissolved' });

@@ -8,7 +8,7 @@ import type { Anchor, Credential, EvalContext, EventRef, GroupEvent, GroupMode, 
 
 export interface StoredInstance {
   joinId: EventRef; group: EventRef; member: Credential; mode: GroupMode;
-  joinedAt: Pos; approvedAt: Pos | null; closedAt: Pos | null; closeReason: 'left' | 'removed' | null;
+  joinedAt: Pos; approvedAt: Pos | null; closedAt: Pos | null; closeReason: 'left' | 'removed' | 'rejected' | null;
 }
 export interface GroupVersion {
   id: EventRef; at: Pos; mode: GroupMode; control: Hex; admission: Hex | null; profile: Anchor | null;
@@ -246,7 +246,9 @@ export function membershipRule(
   }
   if (close) return fail('join is not open', group, subject);
   if (!policy(w, g.admission, ctx, at, g.resignedAdmission)) return fail('admission policy not satisfied', group, subject);
-  return ok(group, subject, { kind: 'instance', instance: { ...inst, closedAt: at, closeReason: 'removed' } });
+  // A remove of a request that was never approved rejects it.
+  const reason = inst.approvedAt === null ? 'rejected' : 'removed';
+  return ok(group, subject, { kind: 'instance', instance: { ...inst, closedAt: at, closeReason: reason } });
 }
 
 // Dispatches like the spec's event order: control events, then membership events.

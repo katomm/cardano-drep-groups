@@ -865,7 +865,7 @@ describe('DRep groups on a devnet', () => {
     expect(instance(joinId)).toMatchObject({ state: 'pending' });
     const remove = await mustInclude('remove pending', { payload: encodePayload({ events: [{ tag: 'remove', join: joinId }] }), listed: [P0, P1, P2] });
     expect(judged(remove.hash)).toEqual([good('remove')]);
-    expect(instance(joinId)).toMatchObject({ state: 'closed', reason: 'removed', approvedAt: null, closedAt: { txHash: remove.hash } });
+    expect(instance(joinId)).toMatchObject({ state: 'closed', reason: 'rejected', approvedAt: null, closedAt: { txHash: remove.hash } });
     note('S18 accepted: remove of a pending request under a 3 of 3 admission policy');
     await checkEngine();
   });

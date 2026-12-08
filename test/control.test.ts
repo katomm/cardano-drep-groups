@@ -93,7 +93,6 @@ describe('applyControl', () => {
       hash: T(10), h: 10, rs: [K(1)],
       payload: buildPayload([
         ev.approve(local(0)),                     // local ref to itself
-        [9, 1],                                    // undecodable event
         ev.leave(ref(T(3), 0)),                    // no queued join
         ev.remove(ref(T(10), 5)),                  // own hash, later index
         ev.update(ref(T(4), 0), 0, new Map()),     // unknown group, control plane
@@ -105,13 +104,12 @@ describe('applyControl', () => {
     const cs = done(step);
     expect(seen.map((r) => [r.ref.index, r.tag, r.valid, r.reason])).toEqual([
       [0, 'approve', false, 'local reference must point to an earlier event'],
-      [1, null, false, expect.any(String)],
-      [2, 'leave', false, 'unknown join'],
-      [3, 'remove', false, 'unknown join'],
-      [4, 'update', false, 'unknown group'],
-      [5, 'dissolve', true, null],
+      [1, 'leave', false, 'unknown join'],
+      [2, 'remove', false, 'unknown join'],
+      [3, 'update', false, 'unknown group'],
+      [4, 'dissolve', true, null],
     ]);
-    expect(cs.verdicts.map((v) => v.ref.index)).toEqual([5]);
+    expect(cs.verdicts.map((v) => v.ref.index)).toEqual([4]);
     expect(cs.queued).toEqual([]);
   });
 

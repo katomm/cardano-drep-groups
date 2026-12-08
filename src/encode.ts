@@ -5,7 +5,7 @@
 // native script hashes are taken over the encoded bytes.
 import { bytesToHex, concatBytes, hexToBytes } from './hex.js';
 import { scriptComplexity } from './nativeScript.js';
-import { HASH28, HASH32, MAX_CHUNK, MAX_EVENTS_PER_PAYLOAD, MAX_SCRIPT_DEPTH, MAX_SCRIPT_ENTRIES, MAX_SCRIPT_NODES } from './payload.js';
+import { HASH28, HASH32, MAX_CHUNK, MAX_EVENTS_PER_PAYLOAD, MAX_URL_BYTES, MAX_SCRIPT_DEPTH, MAX_SCRIPT_ENTRIES, MAX_SCRIPT_NODES } from './payload.js';
 import type { Anchor, Credential, GroupEvent, Hex, NativeScript, RefLike, UpdateChanges } from './types.js';
 
 export class EncodeError extends Error {}
@@ -147,6 +147,7 @@ function credentialValue(c: Credential): Cbor {
 
 function anchorValue(a: Anchor): Cbor {
   if (a.url.length === 0) throw new EncodeError('anchor url must not be empty');
+  if (new TextEncoder().encode(a.url).length > MAX_URL_BYTES) throw new EncodeError(`anchor url must not exceed ${MAX_URL_BYTES} bytes`);
   return [chunkText(a.url), hexBytes(a.dataHash, HASH32, 'anchor data hash')];
 }
 

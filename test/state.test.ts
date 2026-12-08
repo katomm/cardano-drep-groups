@@ -246,7 +246,7 @@ describe('replay: verdict attribution', () => {
     expect(s.verdicts[2]).toMatchObject({ tag: 'join', valid: false, reason: 'unknown group', group: null, subject: keyCred(M) });
   });
 
-  it('attributes dissolve and closed-instance events and nulls invalid creates and undecodable events', () => {
+  it('attributes dissolve and closed-instance events, nulls invalid creates and ignores undecodable payloads', () => {
     const d = txIn({ hash: T(3), h: 12, payload: buildPayload([ev.dissolve(ref(T(1), 0), 0)]), rs: [K(1), K(2)] });
     const s = replay([reg, openCreate, join({ hash: T(2), h: 11 }), d, d, act('leave', T(2), T(4), 13, [M])]);
     expect(s.verdicts[2]).toMatchObject({ tag: 'dissolve', valid: true, ...tx1, subject: null });
@@ -254,7 +254,7 @@ describe('replay: verdict attribution', () => {
     expect(s.instances[0]?.closedAt).toEqual({ txHash: T(3), blockHeight: 12, txIndex: 0, phase: 2, index: 0 });
     expect(replay([createTx({ rs: [K(1)] })]).verdicts[0]).toMatchObject({ valid: false, group: null, subject: null });
     const bad = txIn({ hash: T(5), h: 20, payload: buildPayload([[99]]), rs: ALL });
-    expect(replay([bad]).verdicts[0]).toMatchObject({ tag: null, valid: false, group: null, subject: null, at: { txHash: T(5), blockHeight: 20, phase: 2, index: 0 } });
+    expect(replay([bad]).verdicts).toEqual([]);
   });
 
   it('gives a local ref to a later event group null', () => {

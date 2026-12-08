@@ -11,7 +11,7 @@ export { credKey, orderInputs, refKey, replay } from './state.js';
 export { type AddressCheck, checkPaymentAddress, type Network } from './address.js';
 export { groupIdFromBech32, groupIdToBech32 } from './groupId.js';
 export { LIBRARY_VERSION } from './version.js';
-export { MAX_EVENTS_PER_PAYLOAD, MAX_SCRIPT_DEPTH, MAX_SCRIPT_ENTRIES, MAX_SCRIPT_NODES } from './payload.js';
+export { MAX_EVENTS_PER_PAYLOAD, MAX_URL_BYTES, MAX_SCRIPT_DEPTH, MAX_SCRIPT_ENTRIES, MAX_SCRIPT_NODES } from './payload.js';
 export { scriptComplexity } from './nativeScript.js';
 export { comparePos, endOf, type Pos, posOfCert, posOfEvent, posOfScripts } from './position.js';
 export { effectiveClose } from './effective.js';
