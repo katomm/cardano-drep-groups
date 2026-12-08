@@ -12,19 +12,17 @@ describe('protocol limits', () => {
   it('rejects a payload of 65 events as a whole', () => {
     expect(decodePayload(buildPayload(Array.from({ length: 65 }, () => ev.leave(ref(T(9), 0)))))).toBeNull();
   });
-  it('keeps 8 script entries and ignores only key 2 with 9', () => {
+  it('keeps 8 script entries and rejects the payload with 9', () => {
     const s = Array.from({ length: 9 }, (_, i) => sig(K(i + 1)));
     expect(decodePayload(buildPayload([ev.create(0, hashOf(s[0]!), null)], s.slice(0, 8)))?.scripts.length).toBe(8);
-    const d = decodePayload(buildPayload([ev.create(0, hashOf(s[0]!), null)], s));
-    expect(d?.scripts).toEqual([]);
-    expect(d?.events.length).toBe(1);
+    expect(decodePayload(buildPayload([ev.create(0, hashOf(s[0]!), null)], s))).toBeNull();
   });
-  it('skips a key 2 entry over 64 nodes or depth 8 and keeps the others', () => {
+  it('rejects the payload for a key 2 entry over 64 nodes or depth 8', () => {
     const wide = anyOf(...Array.from({ length: 64 }, (_, i) => sig(K(i + 1)))); // 65 nodes
     const deep = [1, 2, 3, 4, 5, 6, 7, 8].reduce((s) => allOf(s), sig(K(1))); // depth 9
     const ok = nOfK(1, sig(K(2)));
-    const d = decodePayload(buildPayload([ev.create(0, hashOf(ok), null)], [wide, deep, ok]));
-    expect(d?.scripts.map((x) => x.hash)).toEqual([hashOf(ok)]);
+    expect(decodePayload(buildPayload([ev.create(0, hashOf(ok), null)], [wide, ok]))).toBeNull();
+    expect(decodePayload(buildPayload([ev.create(0, hashOf(ok), null)], [deep, ok]))).toBeNull();
   });
   it('accepts a key 2 script of exactly 64 nodes and one of exactly depth 8', () => {
     const n64 = anyOf(...Array.from({ length: 63 }, (_, i) => sig(K(i + 1))));

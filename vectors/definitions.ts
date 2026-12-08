@@ -119,6 +119,15 @@ export const VECTORS: VectorDef[] = [
     },
   },
   {
+    name: 'permissioned group: a request removed before approval is rejected',
+    inputs: [reg, permCreate, join(T(2), 11), act('remove', T(2), T(3), 12, [K(2)])],
+    expect: {
+      groups: [G(T(1), { mode: 'permissioned', admission: A })],
+      instances: [I(T(2), 'closed', 'rejected')],
+      verdicts: [V(T(1), true), V(T(2), true), V(T(3), true)],
+    },
+  },
+  {
     name: 'create needs every listed key, a group that was never created cannot be joined',
     inputs: [reg, openCreate([K(1), K(2)]), join(T(2), 11)],
     expect: { groups: [], instances: [], verdicts: [V(T(1), false, 'listed key did not sign explicitly'), V(T(2), false, 'unknown group')] },
@@ -280,33 +289,22 @@ export const VECTORS: VectorDef[] = [
     expect: { groups: [], instances: [], verdicts: [] },
   },
   {
-    name: 'decoding: malformed events keep their index',
+    name: 'decoding: one malformed event ignores the whole payload, valid events of other payloads count',
     inputs: [
-      txIn({
-        hash: T(1), h: 10, rs: ALL,
-        payload: buildPayload([
-          ev.create(0, C, null),
-          [3, 'junk'],
-          [9, 1],
-          [0, 0, kb(C), kb(C)],
-          ev.update(local(0), 0, new Map<number, unknown>([[7, 1]])),
-          ev.update(local(0), 0, new Map()),
-          [3, [new Uint8Array(31), 0], [0, kb(M)]],
-        ], [ctrl]),
-      }),
+      ...[
+        [3, 'junk'],
+        [9, 1],
+        [0, 0, kb(C), kb(C)],
+        ev.update(local(0), 0, new Map<number, unknown>([[7, 1]])),
+        [3, [new Uint8Array(31), 0], [0, kb(M)]],
+        [2, local(0), '0'],
+      ].map((bad, i) => txIn({ hash: T(1 + i), h: 10 + i, rs: ALL, payload: buildPayload([ev.create(0, C, null), bad], [ctrl]) })),
+      txIn({ hash: T(7), h: 20, rs: ALL, payload: buildPayload([ev.create(0, C, null), ev.update(local(0), 0, new Map())], [ctrl]) }),
     ],
     expect: {
-      groups: [G(T(1), { seq: '1' })],
+      groups: [G(T(7), { seq: '1' })],
       instances: [],
-      verdicts: [
-        V(T(1), true, null, 0),
-        V(T(1), false, 'join: bad shape', 1),
-        V(T(1), false, 'unknown event tag', 2),
-        V(T(1), false, 'create: bad profile anchor', 3),
-        V(T(1), false, 'update: bad shape', 4),
-        V(T(1), true, null, 5),
-        V(T(1), false, 'join: bad shape', 6),
-      ],
+      verdicts: [V(T(7), true, null, 0), V(T(7), true, null, 1)],
     },
   },
   {
@@ -338,7 +336,7 @@ export const VECTORS: VectorDef[] = [
     expect: { groups: [], instances: [], verdicts: [V(T(2), false, 'unknown group')] },
   },
   {
-    name: 'a duplicate key in an update map invalidates only that event',
+    name: 'a duplicate key in an update map ignores the whole payload',
     inputs: [
       txIn({
         hash: T(1), h: 10, rs: ALL,
@@ -352,21 +350,21 @@ export const VECTORS: VectorDef[] = [
         ),
       }),
     ],
-    expect: {
-      groups: [G(T(1), { seq: '1' })],
-      instances: [],
-      verdicts: [V(T(1), true, null, 0), V(T(1), false, 'update: bad shape', 1), V(T(1), true, null, 2)],
-    },
+    expect: { groups: [], instances: [], verdicts: [] },
   },
   {
-    name: 'script list: junk entries between valid scripts are skipped',
+    name: 'script list: one junk entry between valid scripts ignores the whole payload',
     inputs: [
       txIn({
         hash: T(1), h: 10, rs: ALL,
-        payload: buildPayloadRaw([ev.create(1, C, A)], [chunk64(scriptBytes(adm)), ['text'], [new Uint8Array([0xff])], chunk64(scriptBytes(ctrl))]),
+        payload: buildPayloadRaw([ev.create(1, C, A)], [chunk64(scriptBytes(adm)), ['text'], chunk64(scriptBytes(ctrl))]),
+      }),
+      txIn({
+        hash: T(2), h: 11, rs: ALL,
+        payload: buildPayloadRaw([ev.create(1, C, A)], [chunk64(scriptBytes(adm)), [new Uint8Array(0)], chunk64(scriptBytes(ctrl))]),
       }),
     ],
-    expect: { groups: [G(T(1), { mode: 'permissioned', admission: A })], instances: [], verdicts: [V(T(1), true)] },
+    expect: { groups: [], instances: [], verdicts: [] },
   },
   {
     name: 'a profile anchor URL is concatenated unchanged, a U+FEFF at a chunk start stays',
@@ -378,6 +376,19 @@ export const VECTORS: VectorDef[] = [
     ],
     expect: {
       groups: [G(T(1), { profileUrl: 'https://example.org/\uFEFFprofile.json', profileHash: T(0x77) })],
+      instances: [],
+      verdicts: [V(T(1), true)],
+    },
+  },
+  {
+    name: 'anchor URL: 128 bytes resolve, 129 bytes or an empty chunk ignore the payload',
+    inputs: [
+      txIn({ hash: T(1), h: 10, rs: ALL, payload: buildPayload([[0, 0, kb(C), [['a'.repeat(64), 'b'.repeat(64)], kb(T(0x77))]]], [ctrl]) }),
+      txIn({ hash: T(2), h: 11, rs: ALL, payload: buildPayload([[0, 0, kb(C), [['a'.repeat(64), 'b'.repeat(65 - 1), 'c'], kb(T(0x77))]]], [ctrl]) }),
+      txIn({ hash: T(3), h: 12, rs: ALL, payload: buildPayload([[0, 0, kb(C), [['https://example.org/', '', 'g.json'], kb(T(0x77))]]], [ctrl]) }),
+    ],
+    expect: {
+      groups: [G(T(1), { profileUrl: 'a'.repeat(64) + 'b'.repeat(64), profileHash: T(0x77) })],
       instances: [],
       verdicts: [V(T(1), true)],
     },
@@ -402,9 +413,9 @@ export const VECTORS: VectorDef[] = [
     expect: { groups: [G(T(1))], instances: [], verdicts: [V(T(1), true)] },
   },
   {
-    name: 'script entries: 9 entries ignore key 2, an event that needs those scripts is invalid',
+    name: 'script entries: 9 entries ignore the whole payload',
     inputs: [txIn({ hash: T(1), h: 10, rs: ALL, payload: buildPayload([ev.create(0, C, null)], [ctrl, ...fillerScripts(8)]) })],
-    expect: { groups: [], instances: [], verdicts: [V(T(1), false, 'control policy unresolved')] },
+    expect: { groups: [], instances: [], verdicts: [] },
   },
   {
     name: 'script complexity: a script of exactly 64 nodes and one of exactly depth 8 resolve',
@@ -416,13 +427,9 @@ export const VECTORS: VectorDef[] = [
     },
   },
   {
-    name: 'script complexity: 65 nodes or depth 9 are skipped, the dependent events are invalid',
+    name: 'script complexity: a script of 65 nodes or depth 9 ignores the whole payload',
     inputs: [createWith(T(1), 10, nodes65, leafKeys(64)), createWith(T(2), 11, depth9, [K(1)])],
-    expect: {
-      groups: [],
-      instances: [],
-      verdicts: [V(T(1), false, 'control policy unresolved'), V(T(2), false, 'control policy unresolved')],
-    },
+    expect: { groups: [], instances: [], verdicts: [] },
   },
   {
     name: 'duplicate payload keys: 0x09 and 0x1809 are the same unsigned key, the payload is ignored',

@@ -87,7 +87,7 @@ describe('encodePayload', () => {
       for (const i of v.inputs) {
         if (i.kind !== 'tx' || !i.tx.payload) continue;
         const d = decodePayload(i.tx.payload);
-        // Deliberately malformed payloads (duplicate keys, rejected events, skipped scripts) have no PayloadInput form.
+        // Deliberately malformed payloads (duplicate keys, shape errors, bad scripts) have no PayloadInput form.
         if (!d || d.events.some((e) => !e.ok)) { skipped.push(v.name); continue; }
         const events = d.events.map((e) => (e.ok ? e.event : create));
         const scripts = d.scripts.map((x) => x.script);
@@ -104,19 +104,20 @@ describe('encodePayload', () => {
         compared++;
       }
     }
-    expect(compared).toBe(107);
+    expect(compared).toBe(112);
     expect([...new Set(skipped)]).toEqual([
       'founder joins through a local ref, local refs to the same or a later index fail',
       'phase-2-invalid transaction, wrong version and duplicate map key are ignored',
-      'decoding: malformed events keep their index',
+      'decoding: one malformed event ignores the whole payload, valid events of other payloads count',
       'an unknown payload key with a deep value is ignored and the events count',
       'a duplicate unknown key in the payload map ignores the whole payload',
-      'a duplicate key in an update map invalidates only that event',
-      'script list: junk entries between valid scripts are skipped',
+      'a duplicate key in an update map ignores the whole payload',
+      'script list: one junk entry between valid scripts ignores the whole payload',
       'a profile anchor URL is concatenated unchanged, a U+FEFF at a chunk start stays',
+      'anchor URL: 128 bytes resolve, 129 bytes or an empty chunk ignore the payload',
       'events limit: 65 events ignore the whole payload',
-      'script entries: 9 entries ignore key 2, an event that needs those scripts is invalid',
-      'script complexity: 65 nodes or depth 9 are skipped, the dependent events are invalid',
+      'script entries: 9 entries ignore the whole payload',
+      'script complexity: a script of 65 nodes or depth 9 ignores the whole payload',
       'duplicate payload keys: 0x09 and 0x1809 are the same unsigned key, the payload is ignored',
       'payload keys: negative 0x20 and 0x3800 are different unknown keys, the payload is processed',
       'indefinite length payload map and event array are accepted',
@@ -142,9 +143,10 @@ describe('encodePayload', () => {
   });
 
   it('accepts anchors over 64 bytes and scripts at the limits', () => {
-    const longUrl = `https://example.org/${'a'.repeat(180)}`;
+    const longUrl = `https://example.org/${'a'.repeat(108)}`; // 128 bytes, the URL limit
     const d = decodePayload(encodePayload({ events: [createWithProfile(longUrl)] }))!;
     expect(d.events[0]).toEqual({ ok: true, event: createWithProfile(longUrl) });
+    expect(() => encodePayload({ events: [createWithProfile(`${longUrl}a`)] })).toThrow(EncodeError);
     const scripts = Array.from({ length: 8 }, (_, i) => nOfK(1n, [sig(i + 1)]));
     expect(decodePayload(encodePayload({ events: [create], scripts }))!.scripts).toHaveLength(8);
     // 64 nodes: root plus 63 sigs, depth 2. Depth 8: seven nested all scripts around one sig.
@@ -197,7 +199,7 @@ describe('encodePayload', () => {
   });
 
   it('is accepted by the ledger metadatum grammar', () => {
-    const events: GroupEvent[] = [...ALL_EVENTS.filter((e) => !('local' in ('group' in e ? e.group : 'join' in e ? e.join : {}))), createWithProfile(`https://example.org/${'a'.repeat(180)}`)];
+    const events: GroupEvent[] = [...ALL_EVENTS.filter((e) => !('local' in ('group' in e ? e.group : 'join' in e ? e.join : {}))), createWithProfile(`https://example.org/${'a'.repeat(108)}`)];
     const bytes = encodePayload({ events, scripts: [nOfK(2n, [A, B, C])] });
     expect(() => Metadatum.fromCBORBytes(bytes)).not.toThrow();
   });

@@ -9,7 +9,7 @@ export type CloseReason = InstanceReason;
 // cause counts only at or before q, no q means no bound. Ties follow the position order,
 // so an unreg in phase 0 precedes a dissolve in phase 2 of the same tx.
 export function effectiveClose(
-  inst: { joinedAt: Pos; closedAt: Pos | null; closeReason: 'left' | 'removed' | null },
+  inst: { joinedAt: Pos; closedAt: Pos | null; closeReason: 'left' | 'removed' | 'rejected' | null },
   dissolveAt: Pos | null,
   firstUnregAfterJoin: Pos | null,
   q?: Pos,

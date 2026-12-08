@@ -17,6 +17,7 @@ describe('package surface', () => {
 
   it('exports the limits, positions, engine and helpers from the root', () => {
     expect(root.MAX_EVENTS_PER_PAYLOAD).toBe(64);
+    expect(root.MAX_URL_BYTES).toBe(128);
     expect(root.MAX_SCRIPT_ENTRIES).toBe(8);
     expect(root.MAX_SCRIPT_NODES).toBe(64);
     expect(root.MAX_SCRIPT_DEPTH).toBe(8);

@@ -42,7 +42,7 @@ The rules this library enforces, in short:
 - **Scripts must be on chain** at or before the event that uses them, published in the payload or, for script DReps, in their registration transaction. A cache can never change a verdict.
 - **Chain order decides**: block height, position in the block, certificates before metadata events. DRep registrations and retirements are part of the replay, a retirement ends every membership of that DRep.
 - **Control actions carry a sequence number**, so a stale multisig transaction cannot apply on top of a newer change.
-- **Malformed data never stops an indexer**: invalid events are ignored one by one, decoding works without recursion, and deeply nested values cannot crash it.
+- **Malformed data never stops an indexer**: a payload with any shape error is ignored as a whole, events that are invalid against the state are ignored one by one, decoding works without recursion, and deeply nested values cannot crash it.
 
 ## Install
 
@@ -124,7 +124,7 @@ const payload = encodePayload({
 // payload goes into the transaction's metadata under label 8416
 ```
 
-- **Events and limits**: `encodePayload` takes `{ events, scripts? }` and throws `EncodeError` for anything the decoder would ignore: no events or more than 64, more than 8 scripts, a script beyond the node or depth limit, malformed hashes, a mode that does not match the admission policy, an empty anchor URL. Long anchor URLs and scripts are split into 64 byte chunks for you (`chunkText`, `chunkBytes`). `encodeNativeScript(script)` gives the bytes to hash with `nativeScriptHash`, `encodeCbor` is the small definite length writer underneath.
+- **Events and limits**: `encodePayload` takes `{ events, scripts? }` and throws `EncodeError` for anything the decoder would ignore: no events or more than 64, more than 8 scripts, a script beyond the node or depth limit, malformed hashes, a mode that does not match the admission policy, an empty anchor URL or one over 128 bytes. Long anchor URLs and scripts are split into 64 byte chunks for you (`chunkText`, `chunkBytes`). `encodeNativeScript(script)` gives the bytes to hash with `nativeScriptHash`, `encodeCbor` is the small definite length writer underneath.
 - **Local references**: a group does not exist before its `create` is on chain, so the founding transaction refers to it as `{ local: 0 }`, the index of the earlier event in the same payload. The same works for founder `join` events in the create transaction. A local reference must point to an earlier event. Everything after that transaction uses the full reference `{ txHash, index }`.
 - **Publish every new policy**: put the script of every policy a `create` or `update` introduces into `scripts` (key 2). The indexer can only judge a policy it has seen on chain, and a policy that appears in no payload and no registration makes the event invalid ("control policy unresolved" or "new control policy unresolved").
 - **Consent**: a `create` needs every key listed in its control and admission policies in `required_signers`. An `update` that sets a new policy needs every key new to that role in `required_signers`, on top of the current control policy. A key that stays in its role does not sign again, a key that moves from admission into control does, and a key that resigned from a role counts as new when a policy lists it again. A vkey witness does not replace the `required_signers` entry. Add every consenting key as `required_signers` before submitting.
@@ -192,7 +192,7 @@ All types are exported, among them `ChainTx`, `LedgerInput`, `ChainInput`, `Grou
 
 ## Test vectors
 
-`vectors/vectors.json` (also importable as `drep-groups/vectors/vectors.json`) holds 50 scenarios with inputs and expected results: open and permissioned lifecycles, the consent rule, signature-free policies, resign, policy rotation, retirement and re-registration, certificate ordering, script DReps including reference scripts, time locks, malformed payloads, duplicate keys and deeply nested data.
+`vectors/vectors.json` (also importable as `drep-groups/vectors/vectors.json`) holds 52 scenarios with inputs and expected results: open and permissioned lifecycles, the consent rule, signature-free policies, resign, policy rotation, retirement and re-registration, certificate ordering, script DReps including reference scripts, time locks, malformed payloads, duplicate keys and deeply nested data.
 
 Payloads are CBOR hex, so the file works for any language. An implementation passes when it produces the same `groups` and `instances` and the same `valid` flag for every verdict. Reason texts are informative. Compared groups include `resignedControl` and `resignedAdmission`. A ledger input can carry `referenceScriptsHex`: the raw `script_ref` values of the outputs that the registration transaction spends or uses as reference inputs, in any order, absent when empty. Only native scripts resolve a member script.
 

@@ -35,7 +35,7 @@ export type CredentialInput = { kind: 'event'; q: QueuedEvent; tx: TxContext } |
 export type AggregateEffect =
   | { kind: 'instanceCreated'; instance: StoredInstance }
   | { kind: 'instanceApproved'; join: EventRef; at: Pos }
-  | { kind: 'instanceClosed'; join: EventRef; at: Pos; reason: 'left' | 'removed' }
+  | { kind: 'instanceClosed'; join: EventRef; at: Pos; reason: 'left' | 'removed' | 'rejected' }
   | { kind: 'groupDissolved'; group: EventRef; at: Pos }
   | { kind: 'credentialRetired'; credential: Credential; at: Pos };
 export interface ChangeSet {

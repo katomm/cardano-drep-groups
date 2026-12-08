@@ -9,6 +9,8 @@ export const GROUPS_LABEL = 8416;
 export const HASH28 = 28;
 export const HASH32 = 32;
 export const MAX_CHUNK = 64;
+// A profile URL has at most 128 bytes after its chunks are joined, as a ledger anchor URL.
+export const MAX_URL_BYTES = 128;
 // Spec A2 limits: events per payload, published script entries per payload,
 // and nodes and depth of one published script.
 export const MAX_EVENTS_PER_PAYLOAD = 64;
@@ -80,8 +82,9 @@ function credentialAt(b: Uint8Array, off: number | undefined): Credential | null
   return { kind: kind === 0n ? 'key' : 'script', hash };
 }
 
-// anchor = [url: [+ text .size (0..64)], data_hash: bytes .size 32]. Chunks
-// are definite text strings, invalid UTF-8 makes the anchor invalid.
+// anchor = [url: [+ txtChunk], data_hash: hash32], txtChunk = text .size (1..64).
+// Chunks are definite text strings, invalid UTF-8 or a joined URL over 128 bytes
+// makes the anchor invalid.
 function anchorAt(b: Uint8Array, off: number | undefined): Anchor | null {
   const v = arrayAt(b, off);
   if (!v || v.length !== 2) return null;
@@ -89,9 +92,12 @@ function anchorAt(b: Uint8Array, off: number | undefined): Anchor | null {
   const dataHash = hexAt(b, v[1], BigInt(HASH32));
   if (!chunks || chunks.length === 0 || dataHash === null) return null;
   let url = '';
+  let size = 0;
   for (const c of chunks) {
     const h = readHead(b, c);
-    if (h.major !== 3 || h.indefinite || h.big > BigInt(MAX_CHUNK)) return null;
+    if (h.major !== 3 || h.indefinite || h.big < 1n || h.big > BigInt(MAX_CHUNK)) return null;
+    size += Number(h.big);
+    if (size > MAX_URL_BYTES) return null;
     try {
       url += utf8.decode(b.subarray(h.next, h.next + Number(h.big)));
     } catch {
@@ -186,23 +192,23 @@ function decodeEvent(b: Uint8Array, off: number): GroupEvent | string {
   }
 }
 
-// Spec A2 layer 2: each entry is an array of definite byte strings of at most
-// 64 bytes, concatenated. Entries that do not fit, do not parse or exceed the
-// node or depth limit are skipped. More than 8 entries ignore key 2 as a whole.
-function decodeScripts(b: Uint8Array, off: number): PublishedScript[] {
+// Spec A2 layer 2: key 2 is a non-empty array of at most 8 entries, each an array
+// of definite byte strings of 1 to 64 bytes, concatenated. An entry that does not
+// fit, does not parse or exceeds the node or depth limit rejects the whole payload.
+function decodeScripts(b: Uint8Array, off: number): PublishedScript[] | null {
   const entries = arrayAt(b, off);
-  if (!entries || entries.length > MAX_SCRIPT_ENTRIES) return [];
+  if (!entries || entries.length === 0 || entries.length > MAX_SCRIPT_ENTRIES) return null;
   const out: PublishedScript[] = [];
   for (const e of entries) {
     const chunks = arrayAt(b, e);
-    if (!chunks || chunks.length === 0) continue;
+    if (!chunks || chunks.length === 0) return null;
     const parts = chunks.map((c) => bytesAt(b, c));
-    if (!parts.every((p): p is Uint8Array => p !== null && p.length <= MAX_CHUNK)) continue;
+    if (!parts.every((p): p is Uint8Array => p !== null && p.length >= 1 && p.length <= MAX_CHUNK)) return null;
     const bytes = concatBytes(parts);
     const script = parseNativeScript(bytes);
-    if (!script) continue;
+    if (!script) return null;
     const { nodes, depth } = scriptComplexity(script);
-    if (nodes > MAX_SCRIPT_NODES || depth > MAX_SCRIPT_DEPTH) continue;
+    if (nodes > MAX_SCRIPT_NODES || depth > MAX_SCRIPT_DEPTH) return null;
     out.push({ hash: nativeScriptHash(bytes), bytes, script });
   }
   return out;
@@ -219,7 +225,9 @@ function keyId(b: Uint8Array, off: number): string {
 // Spec A2 decoding layers over the raw label 8416 metadatum bytes, read by
 // span with an explicit stack, so no nesting depth can exhaust the call stack.
 // A duplicate key in the payload map ignores the whole payload. Values of
-// unknown payload keys are skipped by span and never inspected.
+// unknown payload keys are skipped by span and never inspected. Any shape error,
+// in an event or a script entry, rejects the whole payload, so every returned
+// event decoded. Events can still be invalid against the state.
 export function decodePayload(bytes: Uint8Array): DecodedPayload | null {
   try {
     if (itemEnd(bytes, 0) !== bytes.length) return null;
@@ -235,10 +243,13 @@ export function decodePayload(bytes: Uint8Array): DecodedPayload | null {
     if (!events || events.length === 0 || events.length > MAX_EVENTS_PER_PAYLOAD) return null;
     const scriptsOff = fields.get('u2');
     const scripts = scriptsOff === undefined ? [] : decodeScripts(bytes, scriptsOff);
-    const decoded: DecodedEvent[] = events.map((e) => {
+    if (scripts === null) return null;
+    const decoded: DecodedEvent[] = [];
+    for (const e of events) {
       const r = decodeEvent(bytes, e);
-      return typeof r === 'string' ? { ok: false, reason: r } : { ok: true, event: r };
-    });
+      if (typeof r === 'string') return null;
+      decoded.push({ ok: true, event: r });
+    }
     return { events: decoded, scripts };
   } catch {
     return null;

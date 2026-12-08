@@ -551,7 +551,9 @@ class ChainBuilder {
     return true;
   }
 
+  // A shape error ignores the whole payload, so nothing in the draft updates the model.
   private malformed(d: Draft): boolean {
+    d.ignored = true;
     d.events.push(this.rng.weighted<Cbor>([
       [3, [9]], [3, 'x'], [2, 7], [1, [0, 5, hexToBytes(keyHash(1)), []]], [1, [3, [0]]], [1, [4]], [1, [7, [0]]],
     ]));
@@ -606,7 +608,7 @@ class ChainBuilder {
       [0.8, () => this.transition(d, 'remove', 'unsigned')],
       [1.2, () => this.transition(d, this.rng.pick(['approve', 'leave', 'remove'] as const), 'unknown')],
       [0.4, () => this.transition(d, this.rng.pick(['approve', 'leave', 'remove'] as const), 'forward')],
-      [0.4, () => this.malformed(d)],
+      [0.4, () => d.events.length === 0 && this.malformed(d)],
     ];
     for (let i = 0; i < 50; i++) if (this.rng.weighted(menu)()) return;
     this.malformed(d);
@@ -701,25 +703,23 @@ class ChainBuilder {
       return;
     }
     if (shape === 'scripts') {
-      // More than 8 key 2 entries: key 2 is ignored, the events stay.
+      // More than 8 key 2 entries: the whole payload is ignored.
       const extra = this.policies.slice(0, 9).map((p) => chunk64(p.bytes));
       while (extra.length < 9) extra.push(chunk64(this.rng.pick(this.policies).bytes));
-      const ignored = d.ignored;
-      d.ignored = true; // nothing it publishes counts
+      d.ignored = true;
       this.randomEvent(d);
-      d.ignored = ignored;
       d.rawEntries = extra;
       this.finish(d);
       return;
     }
     if (shape === 'complex') {
-      // Scripts over the node or the depth limit are skipped, the other entries stay usable.
+      // A script over the node or the depth limit ignores the whole payload.
       const big = encodeCbor(nOfKS(1, ...Array.from({ length: 70 }, (_, i) => sigS(keyHash((i % 12) + 1)))));
       let deep: Cbor = sigS(keyHash(this.rng.range(1, 12)));
       for (let i = 0; i < 8; i++) deep = allS(deep);
       const p = this.rng.pick(this.policies);
       d.rawEntries = [chunk64(this.rng.chance(0.5) ? big : encodeCbor(deep)), chunk64(p.bytes)];
-      if (!d.ignored) this.published.add(p.hash);
+      d.ignored = true;
       this.randomEvent(d);
       d.rawEntries.push(...d.scripts.slice(0, 6).map((s) => chunk64(s.bytes)));
       this.finish(d);
@@ -739,9 +739,11 @@ class ChainBuilder {
     if (shape === 'combo') this.combo(d);
     else {
       const n = this.rng.weighted([[5, 1], [3, 2], [1, 3], [1, 4]] as const);
+      // An undecodable event next to readable ones ignores them all, so it is decided first.
+      const broken = this.rng.chance(0.12);
+      if (broken) d.ignored = true;
       for (let i = 0; i < n; i++) this.randomEvent(d);
-      // An undecodable event next to readable ones, so the tx is no marker and it is seen.
-      if (this.rng.chance(0.12)) this.malformed(d);
+      if (broken) this.malformed(d);
     }
     if (d.events.length === 0) this.malformed(d);
     this.finish(d);
